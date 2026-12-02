@@ -1380,6 +1380,9 @@ if (!file_exists('settings.php')) {
 		'<br>Please copy settings.default.php to settings.php.');
 }
 require 'settings.php';
+if (defined('ATOM_IPLOOKUPS_PROVIDER') && !in_array(ATOM_IPLOOKUPS_PROVIDER, ['ipregistry', 'vpndetection'], true)) {
+	fancyDie('Settings error: Unknown provider in ATOM_IPLOOKUPS_PROVIDER specified in settings.php.');
+}
 if (ATOM_GEOIP === 'geoip2') {
 	require 'vendor/autoload.php';
 }

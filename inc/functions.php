@@ -700,12 +700,16 @@ function deleteSession(): void {
 /* ==[ File reading/writing ]============================================================================== */
 
 function url_get_contents(string $url, $use_include_path = false, $context = null): string|false {
-	// Extract the timeout from the context if provided (for cURL)
+	// Extract the timeout and headers from the context if provided (for cURL)
 	$timeout = 7; // Default value
+	$headers = [];
 	if ($context) {
 		$options = stream_context_get_options($context);
 		if (isset($options['http']['timeout'])) {
 			$timeout = $options['http']['timeout'];
+		}
+		if (isset($options['http']['header'])) {
+			$headers = (array)$options['http']['header'];
 		}
 	}
 
@@ -725,6 +729,9 @@ function url_get_contents(string $url, $use_include_path = false, $context = nul
 	curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
 	curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, $timeout); // Timeout for connection
 	curl_setopt($ch, CURLOPT_TIMEOUT, $timeout); // Timeout for receiving data
+	if ($headers) {
+		curl_setopt($ch, CURLOPT_HTTPHEADER, $headers);
+	}
 	$output = curl_exec($ch);
 	curl_close($ch);
 	return $output;
@@ -820,7 +827,46 @@ function getCountryCode(string $ip, ?\GeoIp2\Database\Reader $geoipReader): stri
 	return $countryCode ?: 'ANON';
 }
 
-// Check for dirty IP using external service - ipregistry.co
+// IP lookups service from settings. A settings.php without ATOM_IPLOOKUPS_PROVIDER keeps using ipregistry.co
+function getIpLookupsProvider(): string {
+	return defined('ATOM_IPLOOKUPS_PROVIDER') ? ATOM_IPLOOKUPS_PROVIDER : 'ipregistry';
+}
+
+// Lookups need a key, except with vpndetection.io which answers without one
+function isIpLookupsEnabled(): bool {
+	return (defined('ATOM_IPLOOKUPS_KEY') && ATOM_IPLOOKUPS_KEY) || getIpLookupsProvider() === 'vpndetection';
+}
+
+// Fetch an IP from vpndetection.io and convert the answer to the fields of a stored lookup
+function fetchVpndetectionLookup(string $ip): array {
+	$key = defined('ATOM_IPLOOKUPS_KEY') ? ATOM_IPLOOKUPS_KEY : '';
+	$ctx = stream_context_create(['http' => [
+		'timeout' => 7, // Protection from request hanging
+		'header'  => $key !== '' ? ['Authorization: Bearer ' . $key] : []]]);
+	$response = @url_get_contents('https://api.vpndetection.io/' . $ip, false, $ctx);
+	return parseVpndetectionLookup(json_decode((string)$response));
+}
+
+function parseVpndetectionLookup(mixed $json): array {
+	// An error answer (HTTP 429, for one) has none of the flags
+	if (!is_object($json) || !isset($json->is_vpn, $json->is_tor)) {
+		throw new Exception('Invalid API response');
+	}
+	// Proxy and hosting flags are in the answer only with a key
+	$isProxy   = !empty($json->is_resproxy) || !empty($json->is_dcproxy) || !empty($json->is_pubproxy);
+	$isHosting = !empty($json->is_hosting);
+	// is_relay is not flagged: its addresses are mostly ordinary users behind a privacy relay
+	return [
+		'abuser'        => 0, // No equivalent
+		'vps'           => (int)$isHosting,
+		'proxy'         => (int)$isProxy,
+		'tor'           => (int)!empty($json->is_tor),
+		'vpn'           => (int)!empty($json->is_vpn),
+		'as_type'       => $isHosting ? 'hosting' : 'unknown',
+		'provider_name' => (string)($json->asn?->name ?? 'Unknown ISP')];
+}
+
+// Check for dirty IP using external service - ipregistry.co or vpndetection.io
 function isDirtyIP(string $ip): bool {
 	$ipLookup = lookupByIP($ip);
 	if ($ipLookup) {
@@ -833,24 +879,29 @@ function isDirtyIP(string $ip): bool {
 		$providerName = $ipLookup['provider_name'] ?? '';
 	} else {
 		try {
-			$url = 'https://api.ipregistry.co/' . $ip . '?key=' . ATOM_IPLOOKUPS_KEY;
-			$ctx = stream_context_create(['http' => ['timeout' => 7]]); // Protection from request hanging
-			$response = @url_get_contents($url, false, $ctx);
-			$json = json_decode($response);
-			if (!$json || !isset($json->security)) {
-				throw new Exception('Invalid API response');
-			}
-			$security = $json->security;
-			$isAbuser = (int)($security->is_threat || $security->is_abuser || $security->is_attacker);
-			$isVps    = (int)($security->is_cloud_provider);
-			$isProxy  = (int)($security->is_proxy);
-			$isTor    = (int)($security->is_tor || $security->is_tor_exit);
-			$isVpn    = (int)($security->is_vpn);
-			$asType = isset($json->connection->type) ? strtolower($json->connection->type) : 'unknown';
-			if (!empty($json->carrier?->name)) {
-				$providerName = '[Mobile] ' . $json->carrier->name;
+			if (getIpLookupsProvider() === 'vpndetection') {
+				['abuser' => $isAbuser, 'vps' => $isVps, 'proxy' => $isProxy, 'tor' => $isTor, 'vpn' => $isVpn,
+					'as_type' => $asType, 'provider_name' => $providerName] = fetchVpndetectionLookup($ip);
 			} else {
-				$providerName = $json->connection?->organization ?? 'Unknown ISP';
+				$url = 'https://api.ipregistry.co/' . $ip . '?key=' . ATOM_IPLOOKUPS_KEY;
+				$ctx = stream_context_create(['http' => ['timeout' => 7]]); // Protection from request hanging
+				$response = @url_get_contents($url, false, $ctx);
+				$json = json_decode($response);
+				if (!$json || !isset($json->security)) {
+					throw new Exception('Invalid API response');
+				}
+				$security = $json->security;
+				$isAbuser = (int)($security->is_threat || $security->is_abuser || $security->is_attacker);
+				$isVps    = (int)($security->is_cloud_provider);
+				$isProxy  = (int)($security->is_proxy);
+				$isTor    = (int)($security->is_tor || $security->is_tor_exit);
+				$isVpn    = (int)($security->is_vpn);
+				$asType = isset($json->connection->type) ? strtolower($json->connection->type) : 'unknown';
+				if (!empty($json->carrier?->name)) {
+					$providerName = '[Mobile] ' . $json->carrier->name;
+				} else {
+					$providerName = $json->connection?->organization ?? 'Unknown ISP';
+				}
 			}
 			storeLookupResult($ip, $isAbuser, $isVps, $isProxy, $isTor, $isVpn, $asType, $providerName);
 			$isAbuser = (bool)$isAbuser;
@@ -875,7 +926,7 @@ function isDirtyIP(string $ip): bool {
 
 function checkIP(string $ip, bool $isPasscode, bool $isJson): void {
 	// Check for dirty IP
-	if (defined('ATOM_IPLOOKUPS_KEY') && ATOM_IPLOOKUPS_KEY && !$isPasscode && isDirtyIP($ip)) {
+	if (isIpLookupsEnabled() && !$isPasscode && isDirtyIP($ip)) {
 		$message = 'Error: Your IP ' . $ip . ' is not allowed due to abuse (proxy, Tor, VPN, VPS).';
 		if ($isJson) {
 			jsonDie('error', $message);
