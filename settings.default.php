@@ -78,7 +78,11 @@ define('ATOM_PASSCODES_ENABLED', false);
 define('ATOM_PASSCODES_USE_LIMIT', 900);
 
 /* ==[ Dirty IP Lookups ]================================================================================== */
-// IP lookups, using ipregistry.co. Set ATOM_IPLOOKUPS_KEY to '' to disable, othwerise provide a key
+// IP lookups service: 'ipregistry' (ipregistry.co) or 'vpndetection' (vpndetection.io)
+define('ATOM_IPLOOKUPS_PROVIDER', 'ipregistry');
+// Key of the IP lookups service. With ipregistry set it to '' to disable lookups, othwerise provide a key.
+// vpndetection answers without a key too, see https://vpndetection.io/terms and https://vpndetection.io/privacy.
+// Its key is optional: it adds the proxy and hosting flags to the answers.
 define('ATOM_IPLOOKUPS_KEY', '');
 // Number of days to cache IP lookup results in the database
 define('ATOM_IPLOOKUPS_TIMEOUT', 30);

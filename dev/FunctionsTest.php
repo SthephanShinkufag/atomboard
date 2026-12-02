@@ -4,6 +4,16 @@ declare(strict_types=1);
 use PHPUnit\Framework\TestCase;
 
 final class FunctionsTest extends TestCase {
+    // Answers of api.vpndetection.io for 185.159.157.13 and 8.8.8.8, requested without a key
+    private const VPNDETECTION_VPN = '{"ip":"185.159.157.13","is_bogon":false,"is_vpn":true,"is_relay":false,'
+        . '"is_tor":false,"is_anycast":false,"relay":{},"tor":{},"location":{"country":"CH",'
+        . '"country_name":"Switzerland"},"asn":{"asn":209103,"name":"Proton AG","domain":"protonvpn.com",'
+        . '"prefix":"185.159.157.0/24"},"hostname":""}';
+    private const VPNDETECTION_CLEAN = '{"ip":"8.8.8.8","is_bogon":false,"is_vpn":false,"is_relay":false,'
+        . '"is_tor":false,"is_anycast":true,"relay":{},"tor":{},"location":{"country":"US",'
+        . '"country_name":"United States"},"asn":{"asn":15169,"name":"Google LLC","domain":"google.com",'
+        . '"prefix":"8.8.8.0/24"},"hostname":"dns.google"}';
+
     public function testEscapingUntrustedText(): void {
         self::assertSame('&lt;script&gt;&quot;&#039;&amp;', escapeHTML('<script>"\'&'));
     }
@@ -83,6 +93,56 @@ final class FunctionsTest extends TestCase {
         } finally {
             unlink($original);
             unlink($thumbnail);
+        }
+    }
+
+    public function testIpLookupsUseIpregistryAndStayOffWithoutKey(): void {
+        self::assertSame('ipregistry', getIpLookupsProvider());
+        self::assertFalse(isIpLookupsEnabled());
+    }
+
+    public function testVpndetectionVpnAnswerIsMappedToLookupFields(): void {
+        self::assertSame([
+            'abuser' => 0, 'vps' => 0, 'proxy' => 0, 'tor' => 0, 'vpn' => 1,
+            'as_type' => 'unknown', 'provider_name' => 'Proton AG',
+        ], parseVpndetectionLookup(json_decode(self::VPNDETECTION_VPN)));
+    }
+
+    public function testVpndetectionCleanAnswerHasNoFlags(): void {
+        self::assertSame([
+            'abuser' => 0, 'vps' => 0, 'proxy' => 0, 'tor' => 0, 'vpn' => 0,
+            'as_type' => 'unknown', 'provider_name' => 'Google LLC',
+        ], parseVpndetectionLookup(json_decode(self::VPNDETECTION_CLEAN)));
+    }
+
+    public function testVpndetectionKeyOnlyFlagsAndRelayAreMapped(): void {
+        foreach (['is_resproxy', 'is_dcproxy', 'is_pubproxy'] as $flag) {
+            $lookup = parseVpndetectionLookup($this->cleanAnswerWith($flag));
+            self::assertSame(1, $lookup['proxy'], $flag);
+            self::assertSame(0, $lookup['vps'], $flag);
+        }
+        $hosting = parseVpndetectionLookup($this->cleanAnswerWith('is_hosting'));
+        self::assertSame([1, 'hosting'], [$hosting['vps'], $hosting['as_type']]);
+        $relay = parseVpndetectionLookup($this->cleanAnswerWith('is_relay'));
+        self::assertSame([1, 0], [$relay['tor'], $relay['vpn']]);
+        $tor = parseVpndetectionLookup($this->cleanAnswerWith('is_tor'));
+        self::assertSame(1, $tor['tor']);
+    }
+
+    private function cleanAnswerWith(string $flag): object {
+        $answer = json_decode(self::VPNDETECTION_CLEAN);
+        $answer->$flag = true;
+        return $answer;
+    }
+
+    public function testVpndetectionErrorAnswersAreRejected(): void {
+        foreach (['', 'not json', '{"error":"unavailable"}', '[]', '{"is_vpn":false}'] as $response) {
+            try {
+                parseVpndetectionLookup(json_decode($response));
+                self::fail('Accepted ' . var_export($response, true));
+            } catch (Exception $e) {
+                self::assertSame('Invalid API response', $e->getMessage());
+            }
         }
     }
 }

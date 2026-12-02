@@ -165,6 +165,16 @@ final class DatabaseTest extends TestCase {
         self::assertSame('ANON', getCountryCode('192.0.2.77', null));
     }
 
+    public function testVpndetectionAnswersAreCachedAndJudgedLikeAnyLookup(): void {
+        $vpn = parseVpndetectionLookup(json_decode('{"is_vpn":true,"is_tor":false,"asn":{"name":"Proton AG"}}'));
+        storeLookupResult('192.0.2.88', ...array_values($vpn));
+        self::assertSame('Proton AG', lookupByIP('192.0.2.88')['provider_name']);
+        self::assertTrue(isDirtyIP('192.0.2.88'));
+        $clean = parseVpndetectionLookup(json_decode('{"is_vpn":false,"is_tor":false,"asn":{"name":"Google LLC"}}'));
+        storeLookupResult('192.0.2.89', ...array_values($clean));
+        self::assertFalse(isDirtyIP('192.0.2.89'));
+    }
+
     public function testModerationLogPrivacyAndDateFiltering(): void {
         $_SESSION['atom_user'] = 'test-moderator';
         try {

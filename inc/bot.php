@@ -56,7 +56,7 @@ function botCaseSnapshot(string $ip): array {
 	foreach ($posts as $post) {
 		$uniquePosts[(string)$post['id']] = $post;
 	}
-	if (!lookupByIP($ip) && ATOM_IPLOOKUPS_KEY !== '') {
+	if (!lookupByIP($ip) && isIpLookupsEnabled()) {
 		// Reuse the engine's lookup/cache; it leaves metadata unknown on service failure.
 		isDirtyIP($ip);
 	}

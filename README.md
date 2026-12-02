@@ -69,7 +69,7 @@ Features
 - Posting:
   - YouTube, Vimeo and SoundCloud embedding.
   - CAPTCHA (a simple implementation or reCAPTCHA).
-  - Protection by IP lookups using [ipregistry.co](https://ipregistry.co/) - block abusive IPs, IPs under proxy, VPN, TOR network and cloud providers.
+  - Protection by IP lookups using [ipregistry.co](https://ipregistry.co/) or [vpndetection.io](https://vpndetection.io/) - block abusive IPs, IPs under proxy, VPN, TOR network and cloud providers.
   - Auto-replacement list for replacing words in messages.
 - Post files:
   - You can upload up to 4 files per post.
