@@ -173,6 +173,10 @@ final class DatabaseTest extends TestCase {
         $clean = parseVpndetectionLookup(json_decode('{"is_vpn":false,"is_tor":false,"asn":{"name":"Google LLC"}}'));
         storeLookupResult('192.0.2.89', ...array_values($clean));
         self::assertFalse(isDirtyIP('192.0.2.89'));
+        $relay = parseVpndetectionLookup(
+            json_decode('{"is_vpn":false,"is_tor":false,"is_relay":true,"asn":{"name":"Example Relay"}}'));
+        storeLookupResult('192.0.2.90', ...array_values($relay));
+        self::assertFalse(isDirtyIP('192.0.2.90'));
     }
 
     public function testModerationLogPrivacyAndDateFiltering(): void {

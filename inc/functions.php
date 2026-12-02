@@ -855,11 +855,12 @@ function parseVpndetectionLookup(mixed $json): array {
 	// Proxy and hosting flags are in the answer only with a key
 	$isProxy   = !empty($json->is_resproxy) || !empty($json->is_dcproxy) || !empty($json->is_pubproxy);
 	$isHosting = !empty($json->is_hosting);
+	// is_relay is not flagged: its addresses are mostly ordinary users behind a privacy relay
 	return [
 		'abuser'        => 0, // No equivalent
 		'vps'           => (int)$isHosting,
 		'proxy'         => (int)$isProxy,
-		'tor'           => (int)(!empty($json->is_tor) || !empty($json->is_relay)),
+		'tor'           => (int)!empty($json->is_tor),
 		'vpn'           => (int)!empty($json->is_vpn),
 		'as_type'       => $isHosting ? 'hosting' : 'unknown',
 		'provider_name' => (string)($json->asn?->name ?? 'Unknown ISP')];

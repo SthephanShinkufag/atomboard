@@ -115,7 +115,7 @@ final class FunctionsTest extends TestCase {
         ], parseVpndetectionLookup(json_decode(self::VPNDETECTION_CLEAN)));
     }
 
-    public function testVpndetectionKeyOnlyFlagsAndRelayAreMapped(): void {
+    public function testVpndetectionKeyOnlyFlagsAreMapped(): void {
         foreach (['is_resproxy', 'is_dcproxy', 'is_pubproxy'] as $flag) {
             $lookup = parseVpndetectionLookup($this->cleanAnswerWith($flag));
             self::assertSame(1, $lookup['proxy'], $flag);
@@ -124,7 +124,8 @@ final class FunctionsTest extends TestCase {
         $hosting = parseVpndetectionLookup($this->cleanAnswerWith('is_hosting'));
         self::assertSame([1, 'hosting'], [$hosting['vps'], $hosting['as_type']]);
         $relay = parseVpndetectionLookup($this->cleanAnswerWith('is_relay'));
-        self::assertSame([1, 0], [$relay['tor'], $relay['vpn']]);
+        self::assertSame([0, 0, 0, 0, 'unknown'],
+            [$relay['tor'], $relay['vpn'], $relay['proxy'], $relay['vps'], $relay['as_type']]);
         $tor = parseVpndetectionLookup($this->cleanAnswerWith('is_tor'));
         self::assertSame(1, $tor['tor']);
     }
