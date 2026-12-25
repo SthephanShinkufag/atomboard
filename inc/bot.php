@@ -81,12 +81,12 @@ function botModerate(array $command): array {
 	}
 	ksort($command);
 	$through = (int)($command['through_report'] ?? 0);
-	if (!filter_var($ip, FILTER_VALIDATE_IP) || !in_array($action, ['dismiss', 'ban'], true) ||
+	if (!filter_var($ip, FILTER_VALIDATE_IP) || !in_array($action, ['dismiss', 'ban', 'warn'], true) ||
 		!preg_match('/^[a-zA-Z0-9_-]{1,64}$/D', $operation) || $through <= 0) {
 		throw new InvalidArgumentException('Invalid moderation command');
 	}
-	if ($action === 'ban' && !filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4)) {
-		throw new InvalidArgumentException('/24 ban requires an IPv4 address');
+	if ($action !== 'dismiss' && !filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4)) {
+		throw new InvalidArgumentException('Ban or warning requires an IPv4 address');
 	}
 	$lock = fopen(sys_get_temp_dir() . '/atom-bot-' . hash('sha256', ATOM_BOARD . $ip) . '.lock', 'c');
 	if (!$lock || !flock($lock, LOCK_EX)) {
@@ -121,18 +121,23 @@ function botModerate(array $command): array {
 		$threads = array_unique(array_merge($threads, array_map('intval', $command['threads'] ?? [])));
 		$deleted = [];
 		$subnet = null;
-		if ($action === 'ban') {
+		if ($action === 'warn') {
+			clearExpiredBans();
+			if (!banByIP($ip)) {
+				insertBan($ip, 1, 'Rule abuse');
+			}
+		} elseif ($action === 'ban') {
 			$subnet = long2ip(ip2long($ip) & 0xFFFFFF00) . '/24';
 			$range = cidr2ip($subnet);
 			$expires = (int)($command['expires'] ?? 0);
-			if ($expires <= time() || $expires > time() + 1209600 + 60) {
-				throw new InvalidArgumentException('Invalid two-week expiry');
+			if ($expires <= time() || $expires > time() + 60 * 86400 + 60) {
+				throw new InvalidArgumentException('Invalid ban expiry');
 			}
 			$existing = array_filter(getAllBans(), static fn(array $b): bool =>
 				(int)$b['ip_from'] <= $range[0] && (int)$b['ip_to'] >= $range[1] &&
 				((int)$b['expire'] === 0 || (int)$b['expire'] >= $expires));
 			if (!$existing) {
-				insertBan($subnet, $expires, 'Reported spam (Telegram moderation)');
+				insertBan($subnet, $expires, 'Rule abuse');
 			}
 			foreach ($snapshot['posts'] as $post) {
 				if (in_array(getThreadId($post), $threads) && !($post['deleted'] ?? false)) {
@@ -160,8 +165,14 @@ function botModerate(array $command): array {
 			botQuery('DELETE FROM ' . ATOM_DBREPORTS . ' WHERE board = ? AND id = ?', [ATOM_BOARD, $report['id']]);
 		}
 		modLog('Telegram ' . $action . ' for ' . $ip . '; deleted posts: ' . implode(', ', $deleted));
-		$result = ['status' => $action === 'ban' ? 'banned' : 'dismissed',
+		$result = ['status' => ['ban' => 'banned', 'warn' => 'warned', 'dismiss' => 'dismissed'][$action],
 			'at' => time(), 'subnet' => $subnet, 'deleted' => $deleted];
+		if ($action !== 'dismiss') {
+			$result['reason'] = 'Rule abuse';
+		}
+		if ($action === 'ban') {
+			$result['expires'] = $expires;
+		}
 		if ($nickname !== '') {
 			$result['moderator'] = $nickname;
 		}

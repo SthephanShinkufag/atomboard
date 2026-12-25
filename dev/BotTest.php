@@ -74,6 +74,9 @@ final class BotTest extends TestCase {
         $command = $this->command('ban', $report);
         $result = botModerate($command);
         self::assertSame('192.0.2.0/24', $result['subnet']);
+        self::assertSame('Rule abuse', banByIP($command['ip'])['reason']);
+        self::assertSame('Rule abuse', $result['reason']);
+        self::assertSame($command['expires'], $result['expires']);
         self::assertEqualsCanonicalizing([$target, $sameThread], $result['deleted']);
         self::assertNull(getPost($target));
         self::assertNotNull(getPost($neighbor));
@@ -117,6 +120,34 @@ final class BotTest extends TestCase {
         $result = botModerate($this->command('ban', $report));
         self::assertEqualsCanonicalizing([$thread, $reply], $result['deleted']);
         self::assertNull(getPost($reply));
+    }
+
+    public function testWarningTargetsOnePosterAndRetainsPosts(): void {
+        $id = $this->post('192.0.2.42');
+        $report = (int)insertReport($id, ATOM_BOARD, '203.0.113.8', 'spam');
+        $command = $this->command('warn', $report);
+        unset($command['expires']);
+        $result = botModerate($command);
+        self::assertSame('warned', $result['status']);
+        self::assertSame([], $result['deleted']);
+        self::assertNull($result['subnet']);
+        self::assertNotNull(getPost($id));
+        self::assertSame([], getAllReports());
+        self::assertSame(1, (int)banByIP('192.0.2.42')['expire']);
+        self::assertSame('Rule abuse', banByIP('192.0.2.42')['reason']);
+        self::assertNull(banByIP('192.0.2.43'));
+        self::assertSame($result, botModerate($command));
+        self::assertCount(1, getAllBans());
+    }
+
+    public function testSixtyDayBanAndUpperLimit(): void {
+        $command = $this->command('ban', 1);
+        $command['expires'] = time() + 60 * 86400;
+        self::assertSame($command['expires'], botModerate($command)['expires']);
+        $command['operation_id'] = 'over-limit';
+        $command['expires'] += 86400;
+        $this->expectException(InvalidArgumentException::class);
+        botModerate($command);
     }
 
     public function testIpv6CannotUseIpv4SubnetAction(): void {
