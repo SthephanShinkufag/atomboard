@@ -1125,7 +1125,7 @@ function makeUserInfoManager(string $token, string $ip, array $posts): string {
 	$ban = banByIP($ip);
 	$banHtml = $ban ? makeBansTable([$ban]) : '';
 	$ipLookupHtml = '';
-	if (ATOM_IPLOOKUPS_KEY) {
+	if (isIpLookupsEnabled()) {
 		$ipLookup = lookupByIP($ip);
 		if ($ipLookup) {
 			$bgRed = ' style="background: #ff000045;"';
@@ -1167,10 +1167,11 @@ function makeUserInfoManager(string $token, string $ip, array $posts): string {
 			$banHtml . '
 		</tbody></table>' : '
 		<center>This IP has no bans or warnings.</center>') .
-		(ATOM_IPLOOKUPS_KEY ? '
+		(isIpLookupsEnabled() ? '
 		<hr>
 		<h2>IP Lookup</h2>
-		<center><a class="link-button" href="https://ipregistry.co/' .
+		<center><a class="link-button" href="https://' .
+			(getIpLookupsProvider() === 'vpndetection' ? 'vpndetection.io' : 'ipregistry.co') . '/' .
 			urlencode($ip) .'">More IP info</a></center><br>
 		' . $ipLookupHtml : '') . '
 		<hr>
