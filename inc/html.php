@@ -25,10 +25,12 @@ function pageHeader(): string {
 	<meta name="viewport" content="width=device-width,initial-scale=1">
 	<title>' . ATOM_BOARD_DESCRIPTION . '</title>
 	<link rel="shortcut icon" href="/' . ATOM_BOARD . '/icons/favicon.png">
-	<link rel="stylesheet" type="text/css" href="/' . ATOM_BOARD . '/css/atomboard.css?2026111400">
-	<script src="/' . ATOM_BOARD . '/js/atomboard.js?2026111400"></script>
+	<link rel="stylesheet" type="text/css" href="/' . ATOM_BOARD . '/css/atomboard.css?2026123100">
+	<link rel="stylesheet" type="text/css" href="/' . ATOM_BOARD . '/css/snow.css?2026123100">
+	<script src="/' . ATOM_BOARD . '/js/atomboard.js?2026123100"></script>
+	<script src="/' . ATOM_BOARD . '/js/snow.js?2026123100"></script>
 	<script src="/' . ATOM_BOARD .
-		'/js/extension/Dollchan_Extension_Tools.user.js?2026111400" async defer></script>' .
+		'/js/extension/Dollchan_Extension_Tools.user.js?2026123100" async defer></script>' .
 	(ATOM_CAPTCHA === 'recaptcha' ? '
 	<script src="https://www.google.com/recaptcha/api.js" async defer></script>' : '') . '
 </head>
@@ -48,6 +50,7 @@ function pageWrapper(string $description, bool $needReturn): string {
 			<option value="Light">Light</option>
 		</select>
 	</nav>
+	<div class="snow-container"></div>
 	<main class="wrapper">
 		<h1 class="page-title">' . $description . '</h1>
 		<hr>
@@ -376,7 +379,8 @@ function buildPost(array $post, bool $isInThread = false, string $mode = ''): st
 							<div class="file-wrap"' .
 								($isEmbed ? ' data-embed="' . rawurlencode($fileName) . '"' :
 								($hasSize ? ' data-width="' . $fileWidth . '" data-height="' .
-									$fileHeight . '"' : '')) . '>' .
+									$fileHeight . '"' : '')) . '>
+								<div class="snow-hat"></div>' .
 								($post['thumb' . $i] !== '' ? '
 								<a ' . $linkHtml . '>
 									<img class="file-thumb' .
